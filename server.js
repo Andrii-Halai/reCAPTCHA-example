@@ -26,13 +26,10 @@ app.get('/config', (_req, res) => {
   res.json({ siteKey: SITE_KEY });
 });
 
-const MIN_SCORE = Number(process.env.RECAPTCHA_MIN_SCORE ?? 0.5);
-
 app.post('/verify', async (req, res) => {
   const token = req.body['g-recaptcha-response'] || req.body.token;
-  const expectedAction = req.body.expectedAction;
   if (!token) {
-    return res.status(400).json({ success: false, error: 'missing-token' });
+    return res.status(400).json({ pass: false, error: 'missing-token' });
   }
 
   const params = new URLSearchParams({
@@ -48,12 +45,7 @@ app.post('/verify', async (req, res) => {
   });
 
   const data = await googleRes.json();
-
-  const actionOk = !expectedAction || data.action === expectedAction;
-  const scoreOk = typeof data.score === 'number' && data.score >= MIN_SCORE;
-  const pass = data.success === true && actionOk && scoreOk;
-
-  res.json({ pass, minScore: MIN_SCORE, actionOk, scoreOk, google: data });
+  res.json({ pass: data.success === true, google: data });
 });
 
 app.listen(PORT, () => {

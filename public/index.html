@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>reCAPTCHA v3 test</title>
+    <title>reCAPTCHA v2 Invisible test</title>
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
     <style>
       body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
       pre { background: #f3f3f3; padding: 1rem; border-radius: 6px; overflow-x: auto; }
@@ -13,10 +14,11 @@
     </style>
   </head>
   <body>
-    <h1>reCAPTCHA v3 test</h1>
+    <h1>reCAPTCHA v2 Invisible test</h1>
     <p class="hint">
-      v3 has no checkbox — a token is generated invisibly when you submit.
-      The server returns a <code>score</code> from 0.0 (bot) to 1.0 (human).
+      No checkbox. The badge sits in the corner. On submit, Google either issues a token silently
+      or shows a challenge if it suspects a bot. Server returns <code>success: true/false</code>
+      — no score.
     </p>
 
     <form id="demo-form">
@@ -24,46 +26,43 @@
         Name
         <input type="text" name="name" value="Test User" />
       </label>
-      <label>
-        Action name (sent to Google)
-        <input type="text" id="action" value="submit" />
-      </label>
-      <p><button type="submit">Submit</button></p>
+      <p>
+        <button
+          id="submit-btn"
+          class="g-recaptcha"
+          data-sitekey=""
+          data-callback="onCaptchaSolved"
+          data-badge="bottomright"
+        >
+          Submit
+        </button>
+      </p>
     </form>
 
     <h3>Server response</h3>
     <pre id="result">(submit the form)</pre>
 
-    <script id="recaptcha-loader"></script>
     <script>
+      // Inject site key from /config before reCAPTCHA scans the page
       (async function init() {
         const { siteKey } = await fetch('/config').then((r) => r.json());
-
-        // Load the v3 script with the site key
-        const s = document.createElement('script');
-        s.src = `https://www.google.com/recaptcha/api.js?render=${siteKey}`;
-        s.async = true;
-        s.defer = true;
-        document.head.appendChild(s);
-
-        await new Promise((resolve) => s.addEventListener('load', resolve));
-        await new Promise((resolve) => grecaptcha.ready(resolve));
-
-        document.getElementById('demo-form').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const action = document.getElementById('action').value || 'submit';
-          const token = await grecaptcha.execute(siteKey, { action });
-
-          const res = await fetch('/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token, expectedAction: action }),
-          });
-          const data = await res.json();
-          console.log('Server response:', data);
-          document.getElementById('result').textContent = JSON.stringify(data, null, 2);
-        });
+        document.getElementById('submit-btn').setAttribute('data-sitekey', siteKey);
       })();
+
+      // Called by reCAPTCHA once the invisible check (or challenge) completes
+      async function onCaptchaSolved(token) {
+        const res = await fetch('/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const data = await res.json();
+        document.getElementById('result').textContent = JSON.stringify(data, null, 2);
+        grecaptcha.reset();
+      }
+
+      // Prevent the form from doing a regular submit — reCAPTCHA fires the callback instead
+      document.getElementById('demo-form').addEventListener('submit', (e) => e.preventDefault());
     </script>
   </body>
 </html>
