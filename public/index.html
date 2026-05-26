@@ -2,52 +2,68 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>reCAPTCHA test</title>
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <title>reCAPTCHA v3 test</title>
     <style>
       body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
       pre { background: #f3f3f3; padding: 1rem; border-radius: 6px; overflow-x: auto; }
       button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+      label { display: block; margin: 0.5rem 0; }
+      input[type=text] { width: 100%; padding: 0.4rem; font-size: 1rem; box-sizing: border-box; }
+      .hint { color: #666; font-size: 0.85rem; }
     </style>
   </head>
   <body>
-    <h1>reCAPTCHA v2 test</h1>
-    <form id="captcha-form">
-      <div id="captcha"></div>
-      <p><button type="submit">Verify</button></p>
+    <h1>reCAPTCHA v3 test</h1>
+    <p class="hint">
+      v3 has no checkbox — a token is generated invisibly when you submit.
+      The server returns a <code>score</code> from 0.0 (bot) to 1.0 (human).
+    </p>
+
+    <form id="demo-form">
+      <label>
+        Name
+        <input type="text" name="name" value="Test User" />
+      </label>
+      <label>
+        Action name (sent to Google)
+        <input type="text" id="action" value="submit" />
+      </label>
+      <p><button type="submit">Submit</button></p>
     </form>
+
     <h3>Server response</h3>
     <pre id="result">(submit the form)</pre>
 
+    <script id="recaptcha-loader"></script>
     <script>
-      async function init() {
+      (async function init() {
         const { siteKey } = await fetch('/config').then((r) => r.json());
-        const renderWidget = () => grecaptcha.render('captcha', { sitekey: siteKey });
-        if (window.grecaptcha && grecaptcha.render) renderWidget();
-        else window.onloadCallback = renderWidget;
-        // Fallback: poll until API is ready
-        const t = setInterval(() => {
-          if (window.grecaptcha && grecaptcha.render) {
-            clearInterval(t);
-            try { renderWidget(); } catch (_) {}
-          }
-        }, 200);
-      }
 
-      document.getElementById('captcha-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const token = grecaptcha.getResponse();
-        const res = await fetch('/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token }),
+        // Load the v3 script with the site key
+        const s = document.createElement('script');
+        s.src = `https://www.google.com/recaptcha/api.js?render=${siteKey}`;
+        s.async = true;
+        s.defer = true;
+        document.head.appendChild(s);
+
+        await new Promise((resolve) => s.addEventListener('load', resolve));
+        await new Promise((resolve) => grecaptcha.ready(resolve));
+
+        document.getElementById('demo-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const action = document.getElementById('action').value || 'submit';
+          const token = await grecaptcha.execute(siteKey, { action });
+
+          const res = await fetch('/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, expectedAction: action }),
+          });
+          const data = await res.json();
+          console.log('Server response:', data);
+          document.getElementById('result').textContent = JSON.stringify(data, null, 2);
         });
-        const data = await res.json();
-        document.getElementById('result').textContent = JSON.stringify(data, null, 2);
-        grecaptcha.reset();
-      });
-
-      init();
+      })();
     </script>
   </body>
 </html>
