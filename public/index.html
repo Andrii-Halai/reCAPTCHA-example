@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>reCAPTCHA test</title>
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+      pre { background: #f3f3f3; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+      button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>reCAPTCHA v2 test</h1>
+    <form id="captcha-form">
+      <div id="captcha"></div>
+      <p><button type="submit">Verify</button></p>
+    </form>
+    <h3>Server response</h3>
+    <pre id="result">(submit the form)</pre>
+
+    <script>
+      async function init() {
+        const { siteKey } = await fetch('/config').then((r) => r.json());
+        const renderWidget = () => grecaptcha.render('captcha', { sitekey: siteKey });
+        if (window.grecaptcha && grecaptcha.render) renderWidget();
+        else window.onloadCallback = renderWidget;
+        // Fallback: poll until API is ready
+        const t = setInterval(() => {
+          if (window.grecaptcha && grecaptcha.render) {
+            clearInterval(t);
+            try { renderWidget(); } catch (_) {}
+          }
+        }, 200);
+      }
+
+      document.getElementById('captcha-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const token = grecaptcha.getResponse();
+        const res = await fetch('/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const data = await res.json();
+        document.getElementById('result').textContent = JSON.stringify(data, null, 2);
+        grecaptcha.reset();
+      });
+
+      init();
+    </script>
+  </body>
+</html>
